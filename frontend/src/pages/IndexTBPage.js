@@ -95,7 +95,7 @@ export default function IndexTBPage() {
         <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-[#0A0A0A]" style={{ fontFamily: 'Manrope' }}>
           IndexTB Intelligence
         </h1>
-        <p className="text-sm text-[#525252] mt-1">Full-site crawl of indextb.com — discovers MoUs, expansions, warehouse demand signals</p>
+        <p className="text-sm text-[#525252] mt-1">Full-site crawl of indextb.com - discovers MoUs, expansions, warehouse demand signals</p>
       </div>
 
       {/* Crawl Controls */}
@@ -161,7 +161,7 @@ export default function IndexTBPage() {
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <div>
                 <p className="text-xs font-bold text-emerald-700">Last crawl completed</p>
-                <p className="text-[10px] text-emerald-600">{status.pages_crawled} pages, {status.leads_found} leads found — {new Date(status.completed_at).toLocaleString()}</p>
+                <p className="text-[10px] text-emerald-600">{status.pages_crawled} pages, {status.leads_found} leads found - {new Date(status.completed_at).toLocaleString()}</p>
               </div>
             </div>
           )}

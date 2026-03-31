@@ -165,7 +165,7 @@ export default function IntegrationsPage() {
               <Input data-testid="wa-verify-token-input" value={waConfig.webhook_verify_token}
                 onChange={e => setWaConfig(p => ({ ...p, webhook_verify_token: e.target.value }))}
                 placeholder="my_secret_verify_token" className="rounded-none border-[#E5E5E5] text-sm h-10 mt-1 font-mono" />
-              <p className="text-[10px] text-[#A3A3A3] mt-1">You create this — must match what you enter in Meta webhook config</p>
+              <p className="text-[10px] text-[#A3A3A3] mt-1">You create this - must match what you enter in Meta webhook config</p>
             </div>
           </div>
 
@@ -234,7 +234,7 @@ export default function IntegrationsPage() {
         </div>
         <div className="p-6">
           <p className="text-xs text-[#525252]">
-            IndexTB crawler uses direct web scraping — no external API key required. 
+            IndexTB crawler uses direct web scraping - no external API key required. 
             It crawls indextb.com pages, extracts text, and uses AI to identify warehouse lease demand and industrial investment signals.
           </p>
           <a href="/indextb" className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A0A0A] mt-3 hover:underline">

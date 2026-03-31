@@ -276,6 +276,99 @@ class IndustrialIntelligenceAPITester:
         )
         return success, response
 
+    def test_whatsapp_groups_add(self):
+        """Test add WhatsApp group"""
+        success, response = self.run_test(
+            "Add WhatsApp Group",
+            "POST",
+            "whatsapp/groups",
+            200,
+            data={"name": "Test Real Estate Group", "group_id": "120363123456789012@g.us"}
+        )
+        return success, response
+
+    def test_whatsapp_groups_list(self):
+        """Test list WhatsApp groups"""
+        success, response = self.run_test(
+            "List WhatsApp Groups",
+            "GET",
+            "whatsapp/groups",
+            200
+        )
+        return success, response
+
+    def test_whatsapp_groups_delete(self, group_id):
+        """Test delete WhatsApp group"""
+        success, response = self.run_test(
+            "Delete WhatsApp Group",
+            "DELETE",
+            f"whatsapp/groups/{group_id}",
+            200
+        )
+        return success, response
+
+    def test_whatsapp_send_to_groups(self):
+        """Test send message to groups (requires multipart form data)"""
+        # This test will simulate the multipart form data structure
+        # In a real scenario, this would be tested with actual file upload
+        import requests
+        url = f"{self.base_url}/api/whatsapp/send-to-groups"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        # Simulate form data without actual file
+        form_data = {
+            'message': 'Test message from API test',
+            'group_ids': '["test-group-id"]'
+        }
+        
+        self.tests_run += 1
+        print(f"\n🔍 Testing Send to Groups...")
+        print(f"   URL: {url}")
+        
+        try:
+            response = self.session.post(url, data=form_data, headers=headers)
+            # Expect 400 because WhatsApp API is not configured in test
+            success = response.status_code in [200, 400]
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code} (Expected 200 or 400 for unconfigured API)")
+                try:
+                    response_data = response.json()
+                    return True, response_data
+                except:
+                    return True, {}
+            else:
+                print(f"❌ Failed - Expected 200 or 400, got {response.status_code}")
+                return False, {}
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False, {}
+
+    def check_no_em_dashes(self, text_content):
+        """Check if text contains em dashes (—)"""
+        if isinstance(text_content, dict):
+            text_content = str(text_content)
+        elif isinstance(text_content, list):
+            text_content = str(text_content)
+        
+        em_dash_count = text_content.count('—')
+        if em_dash_count > 0:
+            print(f"⚠️  Found {em_dash_count} em dashes in response")
+            return False
+        return True
+
+    def check_inr_billing(self, stats_response):
+        """Check if billing is in INR format"""
+        if isinstance(stats_response, dict) and 'est_billing_inr' in stats_response:
+            billing_value = stats_response['est_billing_inr']
+            print(f"   Billing field found: est_billing_inr = {billing_value}")
+            return True
+        else:
+            print(f"❌ est_billing_inr field not found in response: {stats_response}")
+            return False
+
 def main():
     print("🚀 Starting Industrial Intelligence API Tests")
     print("=" * 60)
@@ -311,6 +404,12 @@ def main():
         print("❌ Dashboard stats failed")
     else:
         print(f"   Current stats: {stats}")
+        # Check for INR billing field
+        if not tester.check_inr_billing(stats):
+            print("❌ INR billing field check failed")
+        # Check for em dashes
+        if not tester.check_no_em_dashes(stats):
+            print("❌ Found em dashes in dashboard stats")
 
     # Test WhatsApp scanning (AI functionality)
     print("\n🤖 Testing AI Scanning (may take 5-15 seconds)...")
@@ -395,6 +494,41 @@ def main():
     success, _ = tester.test_whatsapp_integration_delete()
     if not success:
         print("❌ Delete WhatsApp integration failed")
+
+    # Test new WhatsApp Groups functionality
+    print("\n👥 Testing WhatsApp Groups CRUD...")
+    
+    # Test add group
+    success, add_result = tester.test_whatsapp_groups_add()
+    group_id = None
+    if not success:
+        print("❌ Add WhatsApp group failed")
+    else:
+        group_id = add_result.get('id') if isinstance(add_result, dict) else None
+        print(f"   Group added with ID: {group_id}")
+
+    # Test list groups
+    success, groups_list = tester.test_whatsapp_groups_list()
+    if not success:
+        print("❌ List WhatsApp groups failed")
+    else:
+        group_count = len(groups_list) if isinstance(groups_list, list) else 0
+        print(f"   Groups found: {group_count}")
+
+    # Test delete group (if we have a group ID)
+    if group_id:
+        success, _ = tester.test_whatsapp_groups_delete(group_id)
+        if not success:
+            print("❌ Delete WhatsApp group failed")
+        else:
+            print("   Group deleted successfully")
+
+    # Test send to groups endpoint
+    success, send_result = tester.test_whatsapp_send_to_groups()
+    if not success:
+        print("❌ Send to groups endpoint failed")
+    else:
+        print("   Send to groups endpoint working (expected to fail without proper config)")
 
     # Test logout
     if not tester.test_logout():

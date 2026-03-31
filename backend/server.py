@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File, Form
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
@@ -666,8 +666,8 @@ async def get_dashboard_stats(request: Request):
 
     usage = await db.usage.find_one({"user_id": uid}, {"_id": 0})
     ai_calls = usage.get("ai_calls", 0) if usage else 0
-    # Estimated billing: ~$0.015 per AI call (Claude Sonnet 4.6 pricing estimate)
-    est_billing = round(ai_calls * 0.015, 2)
+    # Estimated billing: ~₹1.25 per AI call (Claude Sonnet 4.6)
+    est_billing = round(ai_calls * 1.25, 2)
 
     recent_scans = await db.scans.find({"created_by": uid}, {"_id": 0}).sort("created_at", -1).to_list(5)
 
@@ -678,7 +678,7 @@ async def get_dashboard_stats(request: Request):
         "cold_leads": cold_leads,
         "total_scans": total_scans,
         "ai_calls": ai_calls,
-        "est_billing_usd": est_billing,
+        "est_billing_inr": est_billing,
         "recent_scans": recent_scans
     }
 
@@ -829,33 +829,101 @@ async def scan_wa(request: Request, hours_back: int = 24):
     await db.usage.update_one({"user_id": user["id"]}, {"$inc": {"total_scans": 1, "total_leads": len(stored), "ai_calls": 1}}, upsert=True)
     return {"scan_id": scan_id, "messages_processed": len(msgs), "leads_found": len(stored), "leads": stored}
 
-@api_router.post("/whatsapp/broadcast")
-async def broadcast_wa(req: WhatsAppBroadcastRequest, request: Request):
+@api_router.post("/whatsapp/groups")
+async def add_wa_group(request: Request):
     user = await get_current_user(request)
+    body = await request.json()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "name": body.get("name", "").strip(),
+        "group_id": body.get("group_id", "").strip(),
+        "user_id": user["id"],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.whatsapp_groups.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.get("/whatsapp/groups")
+async def list_wa_groups(request: Request):
+    user = await get_current_user(request)
+    groups = await db.whatsapp_groups.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return groups
+
+@api_router.delete("/whatsapp/groups/{gid}")
+async def delete_wa_group(gid: str, request: Request):
+    user = await get_current_user(request)
+    await db.whatsapp_groups.delete_one({"id": gid, "user_id": user["id"]})
+    return {"message": "Group removed"}
+
+@api_router.post("/whatsapp/send-to-groups")
+async def send_to_groups(request: Request):
+    user = await get_current_user(request)
+    form = await request.form()
+    message = form.get("message", "")
+    group_ids_raw = form.get("group_ids", "[]")
+    group_ids = json.loads(group_ids_raw) if isinstance(group_ids_raw, str) else []
+    file = form.get("file")
+
     integ = await db.integrations.find_one({"type": "whatsapp", "user_id": user["id"]})
     if not integ or not integ.get("config"):
-        raise HTTPException(status_code=400, detail="WhatsApp Business API not configured. Add credentials in Integrations page.")
+        raise HTTPException(status_code=400, detail="WhatsApp Business API not configured. Add credentials in Integrations.")
     config = integ["config"]
     phone_id = config.get("phone_number_id")
     token = config.get("access_token")
     if not phone_id or not token:
         raise HTTPException(status_code=400, detail="WhatsApp credentials incomplete")
+
+    # Upload media if file attached
+    media_id = None
+    file_content_type = ""
+    file_name = ""
+    if file and file.filename:
+        file_name = file.filename
+        file_content_type = file.content_type or ""
+        media_data = await file.read()
+        async with httpx.AsyncClient(timeout=60) as http:
+            resp = await http.post(
+                f"https://graph.facebook.com/v21.0/{phone_id}/media",
+                headers={"Authorization": f"Bearer {token}"},
+                files={"file": (file_name, media_data, file_content_type)},
+                data={"messaging_product": "whatsapp"}
+            )
+            if resp.status_code == 200:
+                media_id = resp.json().get("id")
+            else:
+                logger.error(f"Media upload failed: {resp.text}")
+
+    groups = await db.whatsapp_groups.find({"id": {"$in": group_ids}, "user_id": user["id"]}, {"_id": 0}).to_list(100)
     results = []
     async with httpx.AsyncClient(timeout=30) as http:
-        for phone in req.phone_numbers:
-            phone = phone.strip()
-            if not phone:
-                continue
+        for group in groups:
+            gid = group.get("group_id", "")
             try:
+                payload = {"messaging_product": "whatsapp", "to": gid}
+                if media_id:
+                    if "image" in file_content_type:
+                        payload["type"] = "image"
+                        payload["image"] = {"id": media_id}
+                        if message:
+                            payload["image"]["caption"] = message
+                    else:
+                        payload["type"] = "document"
+                        payload["document"] = {"id": media_id, "filename": file_name}
+                        if message:
+                            payload["document"]["caption"] = message
+                else:
+                    payload["type"] = "text"
+                    payload["text"] = {"body": message}
                 resp = await http.post(
                     f"https://graph.facebook.com/v21.0/{phone_id}/messages",
                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                    json={"messaging_product": "whatsapp", "to": phone, "type": "text", "text": {"body": req.message}}
+                    json=payload
                 )
-                results.append({"phone": phone, "status": "sent" if resp.status_code == 200 else "failed", "code": resp.status_code})
+                results.append({"group": group["name"], "group_id": gid, "status": "sent" if resp.status_code == 200 else "failed", "code": resp.status_code})
             except Exception as e:
-                results.append({"phone": phone, "status": "error", "error": str(e)})
-    await db.scans.insert_one({"id": str(uuid.uuid4()), "type": "whatsapp_broadcast", "input_summary": f"Broadcast to {len(req.phone_numbers)} numbers", "leads_found": 0, "status": "completed", "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
+                results.append({"group": group["name"], "group_id": gid, "status": "error", "error": str(e)})
+    await db.scans.insert_one({"id": str(uuid.uuid4()), "type": "whatsapp_group_message", "input_summary": f"Sent to {len(groups)} groups", "leads_found": 0, "status": "completed", "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
     sent = len([r for r in results if r["status"] == "sent"])
     return {"sent": sent, "failed": len(results) - sent, "total": len(results), "results": results}
 
@@ -882,6 +950,7 @@ async def startup():
     await db.crawled_pages.create_index("user_id")
     await db.whatsapp_messages.create_index("received_at")
     await db.integrations.create_index([("type", 1), ("user_id", 1)], unique=True)
+    await db.whatsapp_groups.create_index("user_id")
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@example.com").lower().strip()

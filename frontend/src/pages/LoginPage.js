@@ -35,7 +35,7 @@ export default function LoginPage() {
               <div className="w-8 h-8 bg-black flex items-center justify-center">
                 <Warehouse className="w-4 h-4 text-white" strokeWidth={1.5} />
               </div>
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#A3A3A3]">Gujarat Intelligence</span>
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#A3A3A3]">Real Estate Signal Intelligence</span>
             </div>
             <h1 className="text-4xl md:text-5xl font-black tracking-tighter text-[#0A0A0A] leading-tight" style={{ fontFamily: 'Manrope' }}>
               Intelligence<br />Engine

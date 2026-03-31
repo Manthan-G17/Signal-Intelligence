@@ -51,7 +51,7 @@ function AppLayout() {
               <Warehouse className="w-3.5 h-3.5 text-white" strokeWidth={1.5} />
             </div>
             <span className="text-sm font-bold tracking-tight hidden md:block" style={{ fontFamily: 'Manrope' }}>
-              Gujarat Intelligence
+              Real Estate Signal Intelligence
             </span>
           </div>
 

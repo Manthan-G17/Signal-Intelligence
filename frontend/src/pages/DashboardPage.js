@@ -50,7 +50,7 @@ export default function DashboardPage() {
         <MetricBlock icon={<Scan className="w-4 h-4" />} label="Total Scans" value={stats?.total_scans ?? '-'} />
         <MetricBlock icon={<Activity className="w-4 h-4" />} label="Leads Found" value={stats?.total_leads ?? '-'} />
         <MetricBlock icon={<Warehouse className="w-4 h-4" />} label="Hot Leads" value={stats?.hot_leads ?? '-'} hot />
-        <MetricBlock icon={<DollarSign className="w-4 h-4" />} label="Est. Billing" value={stats ? `$${stats.est_billing_usd}` : '-'} />
+        <MetricBlock icon={<DollarSign className="w-4 h-4" />} label="Est. Billing" value={stats ? `₹${stats.est_billing_inr}` : '-'} />
       </div>
 
       {/* Engine Cards */}
@@ -61,7 +61,7 @@ export default function DashboardPage() {
               <div className="w-10 h-10 bg-blue-50 flex items-center justify-center"><Globe className="w-5 h-5 text-blue-600" /></div>
               <div>
                 <h3 className="text-lg font-bold tracking-tight" style={{ fontFamily: 'Manrope' }}>IndexTB Engine</h3>
-                <p className="text-xs text-[#A3A3A3]">Full site crawl — MoUs, investments, warehouse demand</p>
+                <p className="text-xs text-[#A3A3A3]">Full site crawl - MoUs, investments, warehouse demand</p>
               </div>
               <ArrowRight className="w-4 h-4 text-[#D4D4D4] group-hover:text-black transition-colors ml-auto" />
             </div>
@@ -125,7 +125,7 @@ export default function DashboardPage() {
             <div className="p-4 space-y-1">
               {recentScans.length === 0 ? (
                 <div className="text-center py-12 text-[#A3A3A3] text-sm">
-                  <Activity className="w-8 h-8 mx-auto mb-2 opacity-30" />No activity yet — start scanning
+                  <Activity className="w-8 h-8 mx-auto mb-2 opacity-30" />No activity yet, start scanning
                 </div>
               ) : (
                 recentScans.map((scan, i) => (
