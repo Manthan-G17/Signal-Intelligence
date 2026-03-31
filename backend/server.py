@@ -20,6 +20,9 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from bson import ObjectId
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+import hashlib
+import asyncio
+from urllib.parse import urljoin, urlparse
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -98,6 +101,17 @@ class ContactInfoUpdate(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     notes: Optional[str] = None
+
+class IntegrationSaveRequest(BaseModel):
+    config: dict
+
+class WhatsAppBroadcastRequest(BaseModel):
+    message: str
+    phone_numbers: List[str]
+
+class IndexTBCrawlRequest(BaseModel):
+    max_pages: int = 50
+    recrawl_days: int = 7
 
 # --- Auth Endpoints ---
 @api_router.post("/auth/login")
@@ -228,21 +242,219 @@ def classify_lead(lead: dict) -> str:
         return "warm"
     return "cold"
 
-# --- Crawl IndexTB ---
-async def crawl_indextb(url: str) -> str:
+# --- Crawl System ---
+crawl_state = {
+    "running": False, "progress": 0, "total": 0, "current_url": "",
+    "leads_found": 0, "pages_crawled": 0, "errors": 0,
+    "started_at": None, "completed_at": None
+}
+
+INDEXTB_PROMPT = """You are an elite industrial intelligence analyst for Gujarat's warehouse leasing market.
+Analyzing content from iNDEXTb (Industrial Extension Bureau of Gujarat).
+
+YOUR CLIENT: A warehouse leasing company providing industrial warehouse/godown space on LEASE/RENT to companies in Gujarat.
+
+INTELLIGENCE RULES:
+1. Company signing MoU to set up plant = POTENTIAL TENANT (warehouse_score 70+)
+2. Expansion/new facility announcement = WAREHOUSE DEMAND SIGNAL (warehouse_score 65+)
+3. Logistics/3PL/manufacturing mention = HIGH-VALUE LEAD (warehouse_score 80+)
+4. >100 Cr manufacturing investment = warehouse_score 85+
+5. E-commerce fulfillment/distribution center = warehouse_score 85+
+6. Track: GIDC, SIR, Aslali-Kheda, Sanand, Mundra, Hazira, DMIC corridor
+7. IGNORE: General policy text without specific companies, tourism, pure IT/software
+8. Wednesday MoU series = goldmine for new tenant leads
+
+Return ONLY valid JSON array:
+[{"title":"Company - description","industry":"sector","company_type":"manufacturing/logistics/3PL/ecommerce/MNC",
+"company_name":"exact name","origin_hint":"Indian/Japanese/etc","location":"city/GIDC/SIR",
+"stage":"Planning/Expansion/Operational","investment_amount":"amount if mentioned",
+"land_requirement":"acres if mentioned","warehouse_demand":"small/medium/large/mega",
+"timeline":"Immediate/Short/Mid/Long","property_value_crores":"",
+"warehouse_score":0,"residential_score":0,"urgency_score":0,
+"insight":"2-line actionable insight","recommended_action":"contact/monitor/ignore",
+"is_expired":false,"opportunity_type":"warehouse_lease"}]
+Return [] if no leads. Be PRECISE - don't invent companies."""
+
+WHATSAPP_PROMPT = """You are a real estate lead extraction AI for a Gujarat property business.
+Processing WhatsApp broker/agent group messages.
+
+CLIENT BUSINESS: 1) Warehouse LEASING (godowns on rent) 2) Residential property SALES (flats, plots, bungalows in Crores)
+
+EXTRACT WHERE:
+- Someone NEEDS/LOOKING FOR warehouse space (tenant lead)
+- Someone LOOKING TO BUY residential property (buyer lead)
+- Broker has CLIENT needing specific property
+
+DO NOT EXTRACT: Sellers, rental residential, chatter, greetings, forwards, jokes, news
+
+Return JSON array:
+[{"title":"Brief requirement","contact_name":"name if found","contact_phone":"phone if found",
+"location":"area/city","property_type":"warehouse/flat/plot/bungalow",
+"budget":"budget if mentioned","requirement_details":"specifics",
+"industry":"","company_type":"","origin_hint":"","company_name":"",
+"investment_amount":"","land_requirement":"","stage":"",
+"warehouse_demand":"","timeline":"Immediate/Short/Mid/Long",
+"property_value_crores":"","warehouse_score":0,"residential_score":0,"urgency_score":0,
+"insight":"actionable note","recommended_action":"contact/monitor/ignore",
+"is_expired":false,"opportunity_type":"warehouse_lease/residential_sale"}]
+Return [] if no valid leads."""
+
+async def analyze_with_prompt(text: str, source: str, prompt: str) -> list:
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"scan_{uuid.uuid4().hex[:8]}",
+            system_message=prompt
+        ).with_model("anthropic", "claude-sonnet-4-6")
+        user_msg = UserMessage(text=f"Source: {source}\n\nDATA:\n{text[:8000]}")
+        response = await chat.send_message(user_msg)
+        response_text = response.strip()
+        if response_text.startswith("```"):
+            lines = response_text.split("\n")
+            response_text = "\n".join(lines[1:-1])
+        leads = json.loads(response_text)
+        if not isinstance(leads, list):
+            leads = [leads]
+        return leads
+    except json.JSONDecodeError:
+        logger.error(f"AI JSON parse error for {source}")
+        return []
+    except Exception as e:
+        logger.error(f"AI error: {e}")
+        return []
+
+async def crawl_page(url: str) -> tuple:
     try:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client_http:
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
             resp = await client_http.get(url, headers=headers)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "html.parser")
-            for tag in soup(["script", "style", "nav", "footer", "header"]):
+            links = set()
+            for a in soup.find_all("a", href=True):
+                full_url = urljoin(url, a["href"])
+                parsed = urlparse(full_url)
+                if "indextb.com" in parsed.netloc and parsed.scheme in ("http", "https"):
+                    clean = f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
+                    if not any(clean.endswith(ext) for ext in ('.pdf','.jpg','.png','.gif','.svg','.css','.js','.xml','.zip','.doc','.xls')):
+                        links.add(clean)
+            for tag in soup(["script", "style", "nav", "noscript", "iframe"]):
                 tag.decompose()
             text = soup.get_text(separator="\n", strip=True)
-            return text[:10000]
+            return text[:10000], list(links)
     except Exception as e:
-        logger.error(f"Crawl error: {e}")
-        raise HTTPException(status_code=400, detail=f"Failed to crawl URL: {str(e)}")
+        logger.error(f"Page crawl error {url}: {e}")
+        return "", []
+
+def build_lead_doc(ld, scan_id, source, source_url, user_id):
+    classification = classify_lead(ld)
+    return {
+        "id": str(uuid.uuid4()), "scan_id": scan_id, "source": source,
+        "source_url": source_url,
+        "title": ld.get("title", f"{source} Lead"),
+        "company_name": ld.get("company_name", ""),
+        "industry": ld.get("industry", ""),
+        "company_type": ld.get("company_type", ""),
+        "origin_hint": ld.get("origin_hint", ""),
+        "location": ld.get("location", ""),
+        "stage": ld.get("stage", ""),
+        "investment_amount": ld.get("investment_amount", ""),
+        "land_requirement": ld.get("land_requirement", ""),
+        "warehouse_demand": ld.get("warehouse_demand", ""),
+        "timeline": ld.get("timeline", ""),
+        "property_value_crores": ld.get("property_value_crores", ""),
+        "warehouse_score": ld.get("warehouse_score", 0),
+        "residential_score": ld.get("residential_score", 0),
+        "urgency_score": ld.get("urgency_score", 0),
+        "insight": ld.get("insight", ""),
+        "recommended_action": ld.get("recommended_action", "monitor"),
+        "opportunity_type": ld.get("opportunity_type", "warehouse_lease"),
+        "classification": classification,
+        "is_expired": ld.get("is_expired", False),
+        "contact_info": {"name": ld.get("contact_name",""), "phone": ld.get("contact_phone","")} if ld.get("contact_name") or ld.get("contact_phone") else None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_by": user_id
+    }
+
+async def run_full_crawl(user_id: str, max_pages: int, recrawl_days: int):
+    global crawl_state
+    crawl_state = {
+        "running": True, "progress": 0, "total": 0, "current_url": "",
+        "leads_found": 0, "pages_crawled": 0, "errors": 0,
+        "started_at": datetime.now(timezone.utc).isoformat(), "completed_at": None
+    }
+    visited = set()
+    priority = [
+        "https://indextb.com", "https://indextb.com/notice-board",
+        "https://indextb.com/success-story", "https://indextb.com/sector",
+        "https://indextb.com/industrial-policy",
+        "https://indextb.com/page/industries-and-mines-sector",
+    ]
+    to_visit = list(priority)
+    scan_id = str(uuid.uuid4())
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=recrawl_days)).isoformat()
+
+    while to_visit and len(visited) < max_pages and crawl_state["running"]:
+        url = to_visit.pop(0)
+        if url in visited:
+            continue
+        existing = await db.crawled_pages.find_one({"url": url, "crawled_at": {"$gte": cutoff}})
+        if existing:
+            visited.add(url)
+            crawl_state["progress"] = len(visited)
+            continue
+        crawl_state["current_url"] = url
+        try:
+            text, links = await crawl_page(url)
+            if not text or len(text.strip()) < 100:
+                visited.add(url)
+                continue
+            content_hash = hashlib.md5(text.encode()).hexdigest()
+            existing_hash = await db.crawled_pages.find_one({"url": url, "content_hash": content_hash})
+            leads_count = 0
+            if not existing_hash:
+                ai_leads = await analyze_with_prompt(text, f"IndexTB: {url}", INDEXTB_PROMPT)
+                for ld in ai_leads:
+                    if ld.get("recommended_action") == "ignore":
+                        continue
+                    doc = build_lead_doc(ld, scan_id, "indextb", url, user_id)
+                    await db.leads.insert_one(doc)
+                    leads_count += 1
+                if ai_leads:
+                    await db.usage.update_one({"user_id": user_id}, {"$inc": {"total_scans": 1, "total_leads": leads_count, "ai_calls": 1}}, upsert=True)
+            await db.crawled_pages.update_one(
+                {"url": url},
+                {"$set": {"content_hash": content_hash, "crawled_at": datetime.now(timezone.utc).isoformat(), "leads_count": leads_count, "user_id": user_id, "text_preview": text[:200]}},
+                upsert=True
+            )
+            for link in links:
+                if link not in visited and link not in to_visit:
+                    to_visit.append(link)
+            crawl_state["leads_found"] += leads_count
+            crawl_state["pages_crawled"] += 1
+        except Exception as e:
+            logger.error(f"Crawl error {url}: {e}")
+            crawl_state["errors"] += 1
+        visited.add(url)
+        crawl_state["progress"] = len(visited)
+        crawl_state["total"] = len(visited) + len(to_visit)
+        await asyncio.sleep(1.5)
+
+    await db.scans.insert_one({
+        "id": scan_id, "type": "indextb_full_crawl",
+        "input_summary": f"Full crawl - {crawl_state['pages_crawled']} pages, {crawl_state['leads_found']} leads",
+        "leads_found": crawl_state["leads_found"], "status": "completed",
+        "created_at": crawl_state.get("started_at", datetime.now(timezone.utc).isoformat()),
+        "created_by": user_id
+    })
+    crawl_state["running"] = False
+    crawl_state["completed_at"] = datetime.now(timezone.utc).isoformat()
+
+async def crawl_indextb(url: str) -> str:
+    text, _ = await crawl_page(url)
+    if not text:
+        raise HTTPException(status_code=400, detail="Failed to crawl URL")
+    return text
 
 # --- Scan Endpoints ---
 @api_router.post("/scan/indextb")
@@ -470,6 +682,183 @@ async def get_dashboard_stats(request: Request):
         "recent_scans": recent_scans
     }
 
+# --- Integration Endpoints ---
+@api_router.put("/integrations/{integration_type}")
+async def save_integration(integration_type: str, req: IntegrationSaveRequest, request: Request):
+    user = await get_current_user(request)
+    await db.integrations.update_one(
+        {"type": integration_type, "user_id": user["id"]},
+        {"$set": {"type": integration_type, "config": req.config, "user_id": user["id"], "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True
+    )
+    return {"message": f"{integration_type} integration saved"}
+
+@api_router.get("/integrations")
+async def list_integrations(request: Request):
+    user = await get_current_user(request)
+    integrations = await db.integrations.find({"user_id": user["id"]}, {"_id": 0}).to_list(20)
+    for integ in integrations:
+        if "config" in integ:
+            for k in list(integ["config"].keys()):
+                val = str(integ["config"][k])
+                if len(val) > 8 and k not in ("webhook_verify_token",):
+                    integ["config"][k] = val[:4] + "..." + val[-4:]
+    return integrations
+
+@api_router.get("/integrations/{integration_type}")
+async def get_integration(integration_type: str, request: Request):
+    user = await get_current_user(request)
+    integ = await db.integrations.find_one({"type": integration_type, "user_id": user["id"]}, {"_id": 0})
+    if not integ:
+        return {"type": integration_type, "config": {}, "configured": False}
+    masked = dict(integ)
+    if "config" in masked:
+        for k in list(masked["config"].keys()):
+            val = str(masked["config"][k])
+            if len(val) > 8 and k not in ("webhook_verify_token",):
+                masked["config"][k] = val[:4] + "..." + val[-4:]
+    masked["configured"] = True
+    return masked
+
+@api_router.delete("/integrations/{integration_type}")
+async def delete_integration(integration_type: str, request: Request):
+    user = await get_current_user(request)
+    await db.integrations.delete_one({"type": integration_type, "user_id": user["id"]})
+    return {"message": f"{integration_type} integration removed"}
+
+# --- IndexTB Full Crawl Endpoints ---
+@api_router.post("/indextb/crawl")
+async def start_crawl(req: IndexTBCrawlRequest, request: Request):
+    user = await get_current_user(request)
+    if crawl_state.get("running"):
+        raise HTTPException(status_code=409, detail="Crawl already running. Stop it first.")
+    asyncio.create_task(run_full_crawl(user["id"], req.max_pages, req.recrawl_days))
+    return {"message": "Full site crawl started", "max_pages": req.max_pages}
+
+@api_router.post("/indextb/stop")
+async def stop_crawl(request: Request):
+    await get_current_user(request)
+    crawl_state["running"] = False
+    return {"message": "Crawl stop requested"}
+
+@api_router.get("/indextb/status")
+async def get_crawl_status(request: Request):
+    await get_current_user(request)
+    return crawl_state
+
+@api_router.get("/indextb/pages")
+async def get_crawled_pages(request: Request, limit: int = 100):
+    user = await get_current_user(request)
+    pages = await db.crawled_pages.find({"user_id": user["id"]}, {"_id": 0}).sort("crawled_at", -1).to_list(limit)
+    return pages
+
+# --- WhatsApp Endpoints ---
+@api_router.get("/whatsapp/webhook")
+async def wa_verify(request: Request):
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token")
+    challenge = request.query_params.get("hub.challenge")
+    integ = await db.integrations.find_one({"type": "whatsapp"})
+    vt = integ["config"].get("webhook_verify_token", "") if integ and "config" in integ else ""
+    if mode == "subscribe" and token == vt:
+        return Response(content=challenge, media_type="text/plain")
+    raise HTTPException(status_code=403, detail="Verification failed")
+
+@api_router.post("/whatsapp/webhook")
+async def wa_receive(request: Request):
+    try:
+        body = await request.json()
+        for entry in body.get("entry", []):
+            for change in entry.get("changes", []):
+                if change.get("field") == "messages":
+                    value = change.get("value", {})
+                    contacts = {c.get("wa_id", ""): c.get("profile", {}).get("name", "") for c in value.get("contacts", [])}
+                    for msg in value.get("messages", []):
+                        text = ""
+                        if msg.get("type") == "text":
+                            text = msg.get("text", {}).get("body", "")
+                        elif msg.get("type") == "image":
+                            text = msg.get("image", {}).get("caption", "")
+                        if text:
+                            await db.whatsapp_messages.insert_one({
+                                "id": str(uuid.uuid4()),
+                                "wa_message_id": msg.get("id", ""),
+                                "from_number": msg.get("from", ""),
+                                "from_name": contacts.get(msg.get("from", ""), "Unknown"),
+                                "text": text,
+                                "msg_type": msg.get("type", "text"),
+                                "wa_timestamp": msg.get("timestamp", ""),
+                                "processed": False,
+                                "received_at": datetime.now(timezone.utc).isoformat()
+                            })
+    except Exception as e:
+        logger.error(f"Webhook error: {e}")
+    return {"status": "ok"}
+
+@api_router.get("/whatsapp/messages")
+async def get_wa_messages(request: Request, hours_back: int = 24, limit: int = 200):
+    await get_current_user(request)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours_back)).isoformat()
+    msgs = await db.whatsapp_messages.find({"received_at": {"$gte": cutoff}}, {"_id": 0}).sort("received_at", -1).to_list(limit)
+    total = await db.whatsapp_messages.count_documents({"received_at": {"$gte": cutoff}})
+    unprocessed = await db.whatsapp_messages.count_documents({"received_at": {"$gte": cutoff}, "processed": False})
+    return {"messages": msgs, "total": total, "unprocessed": unprocessed}
+
+@api_router.post("/whatsapp/scan")
+async def scan_wa(request: Request, hours_back: int = 24):
+    user = await get_current_user(request)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours_back)).isoformat()
+    msgs = await db.whatsapp_messages.find({"processed": False, "received_at": {"$gte": cutoff}}, {"_id": 0}).to_list(500)
+    if not msgs:
+        return {"message": "No new unprocessed messages", "leads_found": 0, "messages_processed": 0}
+    combined = "\n---\n".join([f"From: {m.get('from_name', m.get('from_number','Unknown'))}\nMessage: {m['text']}" for m in msgs])
+    scan_id = str(uuid.uuid4())
+    ai_leads = await analyze_with_prompt(combined, "WhatsApp Messages", WHATSAPP_PROMPT)
+    stored = []
+    for ld in ai_leads:
+        if ld.get("recommended_action") == "ignore":
+            continue
+        doc = build_lead_doc(ld, scan_id, "whatsapp", None, user["id"])
+        doc["raw_text"] = combined[:2000]
+        await db.leads.insert_one(doc)
+        doc.pop("_id", None)
+        stored.append(doc)
+    msg_ids = [m["id"] for m in msgs]
+    await db.whatsapp_messages.update_many({"id": {"$in": msg_ids}}, {"$set": {"processed": True}})
+    await db.scans.insert_one({"id": scan_id, "type": "whatsapp_auto", "input_summary": f"Auto-scanned {len(msgs)} messages ({hours_back}h)", "leads_found": len(stored), "status": "completed", "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
+    await db.usage.update_one({"user_id": user["id"]}, {"$inc": {"total_scans": 1, "total_leads": len(stored), "ai_calls": 1}}, upsert=True)
+    return {"scan_id": scan_id, "messages_processed": len(msgs), "leads_found": len(stored), "leads": stored}
+
+@api_router.post("/whatsapp/broadcast")
+async def broadcast_wa(req: WhatsAppBroadcastRequest, request: Request):
+    user = await get_current_user(request)
+    integ = await db.integrations.find_one({"type": "whatsapp", "user_id": user["id"]})
+    if not integ or not integ.get("config"):
+        raise HTTPException(status_code=400, detail="WhatsApp Business API not configured. Add credentials in Integrations page.")
+    config = integ["config"]
+    phone_id = config.get("phone_number_id")
+    token = config.get("access_token")
+    if not phone_id or not token:
+        raise HTTPException(status_code=400, detail="WhatsApp credentials incomplete")
+    results = []
+    async with httpx.AsyncClient(timeout=30) as http:
+        for phone in req.phone_numbers:
+            phone = phone.strip()
+            if not phone:
+                continue
+            try:
+                resp = await http.post(
+                    f"https://graph.facebook.com/v21.0/{phone_id}/messages",
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                    json={"messaging_product": "whatsapp", "to": phone, "type": "text", "text": {"body": req.message}}
+                )
+                results.append({"phone": phone, "status": "sent" if resp.status_code == 200 else "failed", "code": resp.status_code})
+            except Exception as e:
+                results.append({"phone": phone, "status": "error", "error": str(e)})
+    await db.scans.insert_one({"id": str(uuid.uuid4()), "type": "whatsapp_broadcast", "input_summary": f"Broadcast to {len(req.phone_numbers)} numbers", "leads_found": 0, "status": "completed", "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
+    sent = len([r for r in results if r["status"] == "sent"])
+    return {"sent": sent, "failed": len(results) - sent, "total": len(results), "results": results}
+
 # --- App Setup ---
 app.include_router(api_router)
 
@@ -489,6 +878,10 @@ async def startup():
     await db.leads.create_index("created_by")
     await db.leads.create_index("classification")
     await db.scans.create_index("created_by")
+    await db.crawled_pages.create_index("url")
+    await db.crawled_pages.create_index("user_id")
+    await db.whatsapp_messages.create_index("received_at")
+    await db.integrations.create_index([("type", 1), ("user_id", 1)], unique=True)
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@example.com").lower().strip()

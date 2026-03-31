@@ -159,6 +159,123 @@ class IndustrialIntelligenceAPITester:
         )
         return success
 
+    def test_indextb_crawl_start(self):
+        """Test starting IndexTB crawl"""
+        success, response = self.run_test(
+            "Start IndexTB Crawl",
+            "POST",
+            "indextb/crawl",
+            200,
+            data={"max_pages": 10, "recrawl_days": 7}
+        )
+        return success, response
+
+    def test_indextb_status(self):
+        """Test IndexTB crawl status"""
+        success, response = self.run_test(
+            "IndexTB Crawl Status",
+            "GET",
+            "indextb/status",
+            200
+        )
+        return success, response
+
+    def test_indextb_pages(self):
+        """Test get crawled pages"""
+        success, response = self.run_test(
+            "Get IndexTB Pages",
+            "GET",
+            "indextb/pages",
+            200
+        )
+        return success, response
+
+    def test_whatsapp_integration_get(self):
+        """Test get WhatsApp integration"""
+        success, response = self.run_test(
+            "Get WhatsApp Integration",
+            "GET",
+            "integrations/whatsapp",
+            200
+        )
+        return success, response
+
+    def test_whatsapp_integration_save(self):
+        """Test save WhatsApp integration"""
+        test_config = {
+            "phone_number_id": "123456789",
+            "access_token": "test_token_123",
+            "webhook_verify_token": "test_verify_token",
+            "business_account_id": "test_business_id"
+        }
+        success, response = self.run_test(
+            "Save WhatsApp Integration",
+            "PUT",
+            "integrations/whatsapp",
+            200,
+            data={"config": test_config}
+        )
+        return success, response
+
+    def test_whatsapp_integration_delete(self):
+        """Test delete WhatsApp integration"""
+        success, response = self.run_test(
+            "Delete WhatsApp Integration",
+            "DELETE",
+            "integrations/whatsapp",
+            200
+        )
+        return success, response
+
+    def test_whatsapp_webhook_post(self):
+        """Test WhatsApp webhook receive"""
+        webhook_data = {
+            "entry": [{
+                "changes": [{
+                    "field": "messages",
+                    "value": {
+                        "contacts": [{"wa_id": "919876543210", "profile": {"name": "Test User"}}],
+                        "messages": [{
+                            "id": "test_msg_123",
+                            "from": "919876543210",
+                            "type": "text",
+                            "text": {"body": "Looking for 2BHK in Ahmedabad, budget 50L"},
+                            "timestamp": "1640995200"
+                        }]
+                    }
+                }]
+            }]
+        }
+        success, response = self.run_test(
+            "WhatsApp Webhook Receive",
+            "POST",
+            "whatsapp/webhook",
+            200,
+            data=webhook_data
+        )
+        return success, response
+
+    def test_whatsapp_messages_get(self):
+        """Test get WhatsApp messages"""
+        success, response = self.run_test(
+            "Get WhatsApp Messages",
+            "GET",
+            "whatsapp/messages",
+            200
+        )
+        return success, response
+
+    def test_indextb_scan_single(self):
+        """Test single IndexTB page scan"""
+        success, response = self.run_test(
+            "IndexTB Single Page Scan",
+            "POST",
+            "scan/indextb",
+            200,
+            data={"url": "https://indextb.com/notice-board"}
+        )
+        return success, response
+
 def main():
     print("🚀 Starting Industrial Intelligence API Tests")
     print("=" * 60)
@@ -221,6 +338,63 @@ def main():
     print("\n🔐 Testing Password Change...")
     if not tester.test_change_password():
         print("❌ Password change failed")
+
+    # Test new IndexTB endpoints
+    print("\n🌐 Testing IndexTB Engine...")
+    
+    # Test IndexTB status
+    success, status = tester.test_indextb_status()
+    if not success:
+        print("❌ IndexTB status failed")
+    else:
+        print(f"   Crawl status: {status}")
+
+    # Test IndexTB pages
+    success, pages = tester.test_indextb_pages()
+    if not success:
+        print("❌ IndexTB pages failed")
+    else:
+        print(f"   Crawled pages: {len(pages) if isinstance(pages, list) else 'N/A'}")
+
+    # Test single page scan
+    print("\n🔍 Testing IndexTB Single Page Scan (may take 5-15 seconds)...")
+    success, scan_result = tester.test_indextb_scan_single()
+    if not success:
+        print("❌ IndexTB single scan failed")
+    else:
+        print(f"   Single scan result: Found {scan_result.get('leads_found', 0)} leads")
+
+    # Test WhatsApp integration endpoints
+    print("\n💬 Testing WhatsApp Integration...")
+    
+    # Test get integration
+    success, integration = tester.test_whatsapp_integration_get()
+    if not success:
+        print("❌ Get WhatsApp integration failed")
+    else:
+        print(f"   Integration configured: {integration.get('configured', False)}")
+
+    # Test save integration
+    success, _ = tester.test_whatsapp_integration_save()
+    if not success:
+        print("❌ Save WhatsApp integration failed")
+
+    # Test webhook receive
+    success, _ = tester.test_whatsapp_webhook_post()
+    if not success:
+        print("❌ WhatsApp webhook failed")
+
+    # Test get messages
+    success, messages = tester.test_whatsapp_messages_get()
+    if not success:
+        print("❌ Get WhatsApp messages failed")
+    else:
+        print(f"   Messages: {messages.get('total', 0) if isinstance(messages, dict) else 'N/A'}")
+
+    # Test delete integration (cleanup)
+    success, _ = tester.test_whatsapp_integration_delete()
+    if not success:
+        print("❌ Delete WhatsApp integration failed")
 
     # Test logout
     if not tester.test_logout():
