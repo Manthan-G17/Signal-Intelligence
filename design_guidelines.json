@@ -1,0 +1,116 @@
+{
+  "theme": "light",
+  "archetype": "4 (Swiss & High-Contrast)",
+  "typography": {
+    "headings": "Manrope",
+    "body": "Inter",
+    "mono": "JetBrains Mono",
+    "hierarchy": {
+      "h1": "text-4xl md:text-5xl font-black tracking-tighter",
+      "h2": "text-2xl md:text-3xl font-extrabold tracking-tight",
+      "h3": "text-xl font-bold tracking-tight",
+      "h4": "text-lg font-semibold",
+      "body": "text-sm md:text-base font-normal leading-relaxed text-[#525252]",
+      "label": "text-xs font-bold uppercase tracking-[0.2em] text-[#A3A3A3]"
+    }
+  },
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#FAFAFA",
+    "border": "#E5E5E5",
+    "text": {
+      "primary": "#0A0A0A",
+      "secondary": "#525252",
+      "disabled": "#A3A3A3"
+    },
+    "brand": {
+      "primary": "#0A0A0A",
+      "primary_hover": "#262626"
+    },
+    "accents": {
+      "hot": "#E11D48",
+      "warm": "#F59E0B",
+      "cold": "#3B82F6",
+      "success": "#10B981"
+    }
+  },
+  "spacing_and_layout": {
+    "strategy": "The 'Control Room' Grid - Light Mode",
+    "padding_scale": "p-6 md:p-8 lg:p-12",
+    "borders": "1px solid border-[#E5E5E5], grid-borders style",
+    "radius": "rounded-sm md:rounded-none",
+    "shadows": "shadow-none, rely on 1px borders for structure"
+  },
+  "surfaces": {
+    "cards": "bg-white border border-[#E5E5E5] hover:border-[#A3A3A3] transition-colors duration-200",
+    "header": "bg-white/80 backdrop-blur-xl border-b border-[#E5E5E5] sticky top-0 z-50",
+    "sidebar": "bg-[#FAFAFA] border-r border-[#E5E5E5]"
+  },
+  "animation_and_interaction": {
+    "hover": "hover:bg-gray-100 hover:text-black transition-colors duration-200",
+    "active": "active:scale-[0.98] transition-transform",
+    "focus": "focus:ring-2 focus:ring-black focus:ring-offset-2 focus:outline-none"
+  },
+  "components": {
+    "buttons": "bg-black text-white hover:bg-gray-800 rounded-none px-6 py-2.5 font-semibold text-sm transition-all",
+    "inputs": "bg-white border border-[#E5E5E5] rounded-none px-4 py-2.5 focus:border-black focus:ring-1 focus:ring-black text-sm",
+    "tabs": "border-b border-[#E5E5E5] flex space-x-8",
+    "tab_active": "border-b-2 border-black text-black font-semibold pb-2",
+    "tab_inactive": "text-[#525252] hover:text-black pb-2 transition-colors",
+    "badges": {
+      "hot": "bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-none",
+      "warm": "bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-none",
+      "cold": "bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-none"
+    }
+  },
+  "media": {
+    "images": {
+      "login_background": {
+        "url": "https://images.unsplash.com/photo-1769778674824-e69f58d7c55d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjB3YXJlaG91c2UlMjBhcmNoaXRlY3R1cmUlMjBleHRlcmlvcnxlbnwwfHx8fDE3NzQ5NjcwNjZ8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Modern warehouse architecture exterior, used for login page right split screen. Ensure it is covered with a black/20 overlay for contrast if text is placed on top.",
+        "category": "background"
+      }
+    }
+  },
+  "icons": {
+    "library": "lucide-react",
+    "style": "stroke-width 1.5, crisp and minimal"
+  },
+  "pages": {
+    "login": {
+      "layout": "50/50 split screen",
+      "left": "Minimalist login form centered in stark white area. Brand typography 'Gujarat Intelligence Engine'.",
+      "right": "Warehouse background image taking full height. Dark gradient overlay with a minimal stat box at the bottom."
+    },
+    "dashboard": {
+      "layout": "Top navigation header + main content area. Content uses a 12-column grid.",
+      "widgets": [
+        "Top Row (Metrics): 3 border-separated metric blocks (Total Scans, Leads Found, Est. Billing). Use a cardless, grid-border style.",
+        "Main Column (8 cols): Lead Scanner Input (Tabs for IndexTB URL / WhatsApp Text) with a prominent 'Scan & Predict Engine' button.",
+        "Side Column (4 cols): Activity Log feed showing recent scans and their status with tiny sparkline/status indicators."
+      ]
+    },
+    "leads": {
+      "layout": "Full width data table or compact list view.",
+      "header": "Title 'Intelligence Leads' with segmented control (Hot/Warm/Cold tabs) and a toggle for 'Hide Expired'.",
+      "list_items": "Row-based precision layout. Shows Source (IndexTB/WhatsApp), Type (Warehouse/Residential), Property Value (Crores), and Classification Badge.",
+      "detail_view": "Slide-out panel (Shadcn Sheet) showing extracted AI details. For WhatsApp: includes contact form to save lead info. For IndexTB: view-only details."
+    },
+    "settings": {
+      "layout": "Centered narrow container with heavy padding.",
+      "content": "Minimalist change password form with current, new, and confirm password fields. Action button aligned to the left."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Install 'lucide-react' for all icons.",
+    "Use 'Manrope' for headings and 'Inter' for body text. Do NOT use Inter for headings.",
+    "Implement the UI using stark white (#FFFFFF) and off-white (#FAFAFA) for backgrounds, with high contrast black (#0A0A0A) text.",
+    "Borders are critical. Rely on 1px solid #E5E5E5 borders instead of drop shadows to separate widgets and cards.",
+    "Override Shadcn component defaults: use `rounded-none` or `rounded-sm` for an advanced, technical industrial look.",
+    "Include `data-testid` attributes on all buttons, links, tabs, and form inputs for reliable automated testing.",
+    "Do not use card components with heavy drop shadows. Go cardless or use flat borders.",
+    "For the Leads classification badges, use the specific colors defined in accents for Hot (Rose #E11D48), Warm (Amber #F59E0B), and Cold (Blue #3B82F6).",
+    "Keep spacing generous (p-6, p-8) within containers to avoid visual clutter.",
+    "Use React, Tailwind CSS, and Shadcn UI primitives."
+  ]
+}
