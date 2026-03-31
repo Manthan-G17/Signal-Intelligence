@@ -64,8 +64,25 @@ export default function IntegrationsPage() {
   };
 
   const copyWebhook = () => {
-    navigator.clipboard.writeText(WEBHOOK_URL);
-    toast.success('Webhook URL copied');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(WEBHOOK_URL).then(() => toast.success('Webhook URL copied')).catch(() => {
+        const el = document.createElement('textarea');
+        el.value = WEBHOOK_URL;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        toast.success('Webhook URL copied');
+      });
+    } else {
+      const el = document.createElement('textarea');
+      el.value = WEBHOOK_URL;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      toast.success('Webhook URL copied');
+    }
   };
 
   return (

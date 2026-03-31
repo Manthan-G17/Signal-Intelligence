@@ -1,51 +1,51 @@
 # Gujarat Intelligence Engine - PRD
 
 ## Original Problem Statement
-Industrial Intelligence & Real Estate Demand Prediction Engine for Gujarat, India. Extracts high-value business signals from IndexTB web crawling and WhatsApp business group messages, classifying leads as Hot/Warm/Cold for warehouse lease and residential property opportunities.
+Production-grade Industrial Intelligence & Real Estate Demand Prediction Engine for Gujarat, India. Crawls IndexTB (indextb.com) for warehouse/industrial MoU signals, processes WhatsApp business group messages for residential property leads, classifies leads as Hot/Warm/Cold, with dedicated tool pages for each data source.
 
 ## Architecture
-- **Frontend**: React 19 + Tailwind CSS + Shadcn UI (CRA)
-- **Backend**: FastAPI + MongoDB (Motor async)
+- **Frontend**: React 19 + Tailwind CSS + Shadcn UI
+- **Backend**: FastAPI + MongoDB (Motor async) + Background tasks (asyncio)
 - **AI**: Claude Sonnet 4.6 via emergentintegrations (EMERGENT_LLM_KEY)
 - **Auth**: JWT (cookie + Bearer header), single admin user
+- **Integrations**: WhatsApp Business Cloud API (webhook + broadcast)
+- **Crawler**: Full-site web scraper with deduplication (content hash + URL tracking)
 
 ## User Personas
-- **Primary**: Manthan Gohel - Real estate business owner providing warehouse lease services and residential property sales in Gujarat
-- **Use Case**: Scan IndexTB pages and WhatsApp messages to find warehouse lease demand and residential property seekers
+- **Primary**: Manthan Gohel - Real estate businessman, warehouse leasing + residential property sales in Gujarat
 
-## Core Requirements
-1. Login with email/password (gohel.manthan@elevaite.in)
-2. Dashboard with scan metrics, billing estimate, activity log
-3. Scan engine: IndexTB URL crawling + WhatsApp message processing
-4. AI-powered lead extraction with structured JSON output
-5. Lead classification: Hot/Warm/Cold based on scores
-6. Leads list with filters, detail sheet, contact form for WhatsApp leads
-7. Expired opportunity filtering
-8. Settings page with password change
+## Core Requirements (Static)
+1. IndexTB full-site crawler with AI lead extraction
+2. WhatsApp Business API integration (webhook receive + broadcast + manual input)
+3. Lead classification: Hot/Warm/Cold with scoring
+4. Dedicated pages per tool (IndexTB Engine, WhatsApp Engine)
+5. API integration management (paste credentials in-tool)
+6. Deduplication (don't re-process crawled content)
+7. Timeline-based message scanning
+8. Group broadcast messaging
 
 ## What's Been Implemented (March 31, 2026)
 - [x] Full auth system (JWT, admin seeding, password change)
-- [x] Dashboard with 4 metrics + scan engine + activity log
-- [x] IndexTB URL crawler (httpx + BeautifulSoup)
-- [x] WhatsApp text analyzer
-- [x] Claude Sonnet 4.6 AI integration for lead extraction
-- [x] Lead CRUD with Hot/Warm/Cold classification
-- [x] Lead detail sheet with contact form
-- [x] Settings page
-- [x] Clean minimalist UI (white bg, Manrope + Inter fonts, 1px borders)
+- [x] **Dashboard** - Overview metrics, engine cards, lead pipeline, activity feed
+- [x] **IndexTB Engine** - Full site crawl (background async), dedup by content hash, priority pages, quick URL scan, crawled pages list
+- [x] **WhatsApp Engine** - Auto-scan via webhook, timeline selector, broadcast to numbers, manual input fallback
+- [x] **Integrations** - WhatsApp Business API config (phone ID, token, verify token), webhook URL display
+- [x] **Leads** - CRUD with Hot/Warm/Cold tabs, detail sheet, contact form, expire toggle
+- [x] **Settings** - Profile info, password change
+- [x] Claude Sonnet 4.6 with domain-specific prompts (INDEXTB_PROMPT, WHATSAPP_PROMPT)
+- [x] 17 API endpoints, all tested and working
 
 ## Prioritized Backlog
-### P0 - Done
-- All core features implemented
-
 ### P1 - Next
-- Bulk WhatsApp message processing (multi-message scan)
+- Scheduled auto-crawl (cron-like: every Wednesday for MoU drops)
 - Lead export (CSV/Excel)
-- Advanced filtering (by location, industry, date range)
+- WhatsApp group management (list groups, send to specific groups)
+- Advanced lead filtering (location, industry, date range, investment amount)
 
 ### P2 - Future
-- Automated periodic IndexTB crawling (scheduler)
-- WhatsApp Business API integration (auto-receive messages)
+- Email notifications for Hot leads
 - Lead analytics & trends dashboard
 - Multi-user support with roles
-- Email notifications for Hot leads
+- CRM push (Gmail/Sheets integration)
+- PDF document processing from IndexTB
+- NER layer for company name extraction
