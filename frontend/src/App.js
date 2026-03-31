@@ -1,54 +1,140 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { BrowserRouter, Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { Toaster } from 'sonner';
+import LoginPage from './pages/LoginPage';
+import DashboardPage from './pages/DashboardPage';
+import LeadsPage from './pages/LeadsPage';
+import SettingsPage from './pages/SettingsPage';
+import { LayoutDashboard, Target, Settings, LogOut, Warehouse, Loader2 } from 'lucide-react';
+import './App.css';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <Loader2 className="w-6 h-6 animate-spin text-[#A3A3A3]" />
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
+function AppLayout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
   };
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+  const navItems = [
+    { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/leads', icon: Target, label: 'Leads' },
+    { to: '/settings', icon: Settings, label: 'Settings' },
+  ];
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
+    <div className="min-h-screen bg-white">
+      {/* Top Navigation */}
+      <header className="bg-white/80 backdrop-blur-xl border-b border-[#E5E5E5] sticky top-0 z-50" data-testid="app-header">
+        <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 bg-black flex items-center justify-center">
+              <Warehouse className="w-3.5 h-3.5 text-white" strokeWidth={1.5} />
+            </div>
+            <span className="text-sm font-bold tracking-tight hidden sm:block" style={{ fontFamily: 'Manrope' }}>
+              Gujarat Intelligence
+            </span>
+          </div>
+
+          {/* Nav Links */}
+          <nav className="flex items-center gap-1" data-testid="main-nav">
+            {navItems.map(({ to, icon: Icon, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                data-testid={`nav-${label.toLowerCase()}`}
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-3 py-1.5 text-sm font-medium transition-colors ${
+                    isActive ? 'text-black' : 'text-[#A3A3A3] hover:text-[#525252]'
+                  }`
+                }
+              >
+                <Icon className="w-4 h-4" strokeWidth={1.5} />
+                <span className="hidden sm:inline">{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+
+          {/* User / Logout */}
+          <div className="flex items-center gap-4">
+            <span className="text-xs text-[#A3A3A3] hidden md:block">{user?.email}</span>
+            <button
+              data-testid="logout-btn"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 text-xs text-[#A3A3A3] hover:text-black transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
+        </div>
       </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-6 py-8">
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/leads" element={<LeadsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      </main>
     </div>
   );
-};
+}
 
 function App() {
   return (
-    <div className="App">
+    <AuthProvider>
       <BrowserRouter>
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: { borderRadius: '0', border: '1px solid #E5E5E5', fontFamily: 'Inter' },
+          }}
+        />
         <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
+          <Route path="/login" element={<LoginRoute />} />
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <AppLayout />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </BrowserRouter>
-    </div>
+    </AuthProvider>
   );
+}
+
+function LoginRoute() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <Loader2 className="w-6 h-6 animate-spin text-[#A3A3A3]" />
+      </div>
+    );
+  }
+  if (user) return <Navigate to="/" replace />;
+  return <LoginPage />;
 }
 
 export default App;
